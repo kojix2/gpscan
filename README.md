@@ -48,6 +48,7 @@ gpscan . --gzip > /tmp/result.gpscan
 ```
 
 In GrandPerspective on macOS, choose **File → Load Scan Data** to open the result.
+For **Windows / Linux**, [GPScan Viewer](https://github.com/kojix2/gpscan_viewer) is an unofficial Qt app for opening gpscan results.
 
 Notes:
 
