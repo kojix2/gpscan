@@ -4,15 +4,14 @@ Notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-Performance:
-- Skip per-file path resolution when there is no output file to exclude
-- Buffer uncompressed file output and avoid revisiting XML folders that are already open
+## [0.1.8] - 2026-12-08
 
 Fixed:
-- Keep Windows scans running when a file's contents are locked, and warn if its hard-link identity is unavailable
-- Handle long Windows output paths and filenames, and preserve files created after an unforced scan starts
-- Preserve uppercase Windows output extensions and reject directory-like output paths ending in a dot component
-- Use volume-relative Windows scan root labels when the volume is known
+- Keep Windows scans running past locked files and use volume-relative root labels when the volume is known.
+- Support long Windows output paths and protect output files created during an unforced scan.
+
+Performance:
+- Skip unnecessary path lookups for stdout and buffer uncompressed file output.
 
 ## [0.1.7] - 2026-07-02
 
@@ -100,4 +99,5 @@ Fixed/Improved:
 Notes:
 - `--compression-level` applies when gzip is enabled. If `--no-gzip` is specified, the level is ignored.
 
+[0.1.8]: https://github.com/kojix2/gpscan/releases/tag/v0.1.8
 [0.1.0]: https://github.com/kojix2/gpscan/releases/tag/v0.1.0
