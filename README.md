@@ -3,11 +3,11 @@
 <a href="https://grandperspectiv.sourceforge.net/"><img src="https://grandperspectiv.sourceforge.net/Images/GrandPerspectiveLogoWithShadow.png" width="120" height="120" align="right"></a>
 
 [![Cargo Build & Test](https://github.com/kojix2/gpscan/actions/workflows/ci.yml/badge.svg)](https://github.com/kojix2/gpscan/actions/workflows/ci.yml)
-[![Crates.io](https://img.shields.io/crates/v/gpscan?link=https%3A%2F%2Fcrates.io%2Fcrates%2Fgpscan)](https://crates.io/crates/gpscan)
-[![Crates.io](https://img.shields.io/crates/l/gpscan?link=https%3A%2F%2Fgithub.com%2Fgpscan-community%2Fgpscan%2Fblob%2Fmain%2FLICENCE)](LICENSE)
+[![Crates.io](https://img.shields.io/crates/v/gpscan)](https://crates.io/crates/gpscan)
+[![License](https://img.shields.io/crates/l/gpscan)](LICENSE)
 [![Lines of Code](https://img.shields.io/endpoint?url=https%3A%2F%2Ftokei.kojix2.net%2Fbadge%2Fgithub%2Fkojix2%2Fgpscan%2Flines)](https://tokei.kojix2.net/github/kojix2/gpscan)
 
-Scan your filesystem and get an XML file compatible with [GrandPerspective](https://grandperspectiv.sourceforge.net/) on macOS to visualize disk usage.
+Scan files on Windows, macOS, or Linux and visualize the results with [GrandPerspective](https://grandperspectiv.sourceforge.net/) on macOS.
 
 - Recursively scans directories and files
 - Generates XML output compatible with GrandPerspective
@@ -18,12 +18,12 @@ Scan your filesystem and get an XML file compatible with [GrandPerspective](http
 
 ### Downloading
 
-You can download prebuilt binaries in the [GitHub Releases](https://github.com/kojix2/gpscan/releases).
+Prebuilt macOS and Linux binaries are available on [GitHub Releases](https://github.com/kojix2/gpscan/releases). On Windows, install with Cargo.
 
-### Building
+### Installing with Cargo
 
 ```sh
-cargo install gpscan
+cargo install gpscan --locked
 ```
 
 ## Usage
@@ -43,18 +43,17 @@ gpscan . -o result
 # Plain text file output (no gzip)
 gpscan . -o result --no-gzip
 
-# Gzip to stdout (useful for piping outside the scanned directory)
+# Gzip to stdout on macOS or Linux
 gpscan . --gzip > /tmp/result.gpscan
 ```
 
-Then open the generated file in [GrandPerspective](https://grandperspectiv.sourceforge.net/).
+In GrandPerspective on macOS, choose **File → Load Scan Data** to open the result.
 
 Notes:
 
-- File output (-o) defaults to gzip and adds the .gpscan suffix automatically.
-- Prefer `-o` when writing output inside the scanned directory. Shell redirection creates files before gpscan starts, so redirected stdout/stderr files may be included in the scan.
-- In Windows PowerShell 5.1, use `-o` for gzip output instead of redirecting it with `>`, which rewrites the compressed bytes as text.
-- When the target file already exists: in TTY, a prompt asks to overwrite; in non-interactive mode, use `--force`.
+- Prefer `-o` inside the scanned directory. Shell redirection can include the output file in the scan.
+- In PowerShell before 7.4, use `-o` for gzip output because `>` rewrites the bytes as text.
+- Overwriting requires confirmation in an interactive terminal or `--force`.
 
 ### Options
 
@@ -75,7 +74,7 @@ Notes:
 
 ### Environment Variables
 
-- `RUST_LOG`: Set logging level (e.g., `RUST_LOG=debug gpscan /path`)
+- Set `RUST_LOG=gpscan=error` to log only errors.
 
 ## Platform Notes
 
