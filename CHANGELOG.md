@@ -4,6 +4,10 @@ Notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+Performance:
+- Skip per-file path resolution when there is no output file to exclude
+- Buffer uncompressed file output and avoid revisiting XML folders that are already open
+
 Fixed:
 - Keep Windows scans running when a file's contents are locked, and warn if its hard-link identity is unavailable
 - Handle long Windows output paths and filenames, and preserve files created after an unforced scan starts

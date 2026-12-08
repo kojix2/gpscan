@@ -345,6 +345,11 @@ fn start_pending_folders<W: Write>(
     pending_folders: &mut [FolderFrame],
     writer: &mut Writer<W>,
 ) -> io::Result<()> {
+    // Folders open from root to leaf, so an already-open leaf has no pending ancestors.
+    if pending_folders.last().is_some_and(|frame| frame.started) {
+        return Ok(());
+    }
+
     for frame in pending_folders {
         if frame.started {
             continue;
@@ -366,6 +371,10 @@ fn start_pending_folders<W: Write>(
 }
 
 fn should_skip_output_file(path: &Path, output_paths_to_skip: &[PathBuf]) -> bool {
+    if output_paths_to_skip.is_empty() {
+        return false;
+    }
+
     fs::canonicalize(path)
         .ok()
         .is_some_and(|canonical_path| output_paths_to_skip.contains(&canonical_path))

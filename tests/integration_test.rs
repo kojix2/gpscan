@@ -406,12 +406,15 @@ fn test_physical_and_apparent_sizes_and_hard_link_accounting() {
     let temp_dir = TempDir::new("gpscan_size_modes").expect("Failed to create temp dir");
     let original = temp_dir.path().join("a-original.bin");
     let hard_link = temp_dir.path().join("b-hard-link.bin");
-    fs::write(&original, vec![0x5a; 12_345]).expect("Failed to write test file");
+    fs::write(&original, b"small").expect("Failed to write test file");
     fs::hard_link(&original, &hard_link).expect("Failed to create hard link");
+    fs::write(&hard_link, vec![0x5a; 12_345]).expect("Failed to grow file through its other link");
 
-    let metadata = fs::metadata(&original).expect("Failed to read test metadata");
-    let physical_xml = run_gpscan(temp_dir.path(), &[]);
+    // An NTFS directory listing can still have the old size for the original name.
+    // Run the scanner before querying the file directly to leave that case intact.
     let apparent_xml = run_gpscan(temp_dir.path(), &["--apparent-size"]);
+    let physical_xml = run_gpscan(temp_dir.path(), &[]);
+    let metadata = fs::metadata(&original).expect("Failed to read test metadata");
 
     assert_xml_structure(&physical_xml);
     assert_xml_structure(&apparent_xml);
@@ -422,11 +425,11 @@ fn test_physical_and_apparent_sizes_and_hard_link_accounting() {
     assert_eq!(file_size_in_xml(&physical_xml, "b-hard-link.bin"), None);
     assert_eq!(
         file_size_in_xml(&apparent_xml, "a-original.bin"),
-        Some(metadata.file_size(true))
+        Some(12_345)
     );
     assert_eq!(
         file_size_in_xml(&apparent_xml, "b-hard-link.bin"),
-        Some(metadata.file_size(true))
+        Some(12_345)
     );
 }
 
@@ -551,15 +554,30 @@ fn test_gpscan_skips_output_file_inside_scanned_directory() {
     let temp_dir = create_simple_test_directory("gpscan_skip_own_output", "Content for file1", "");
     let dir_path = temp_dir.path();
     let expected_output_file_path = dir_path.join("result.gpscan");
+    fs::write(&expected_output_file_path, "previous scan").unwrap();
+    fs::write(dir_path.join("result-backup.gpscan"), "unrelated file").unwrap();
+
+    let nested_dir = dir_path.join("subdir").join("nested");
+    fs::create_dir(&nested_dir).unwrap();
+    for i in 0..160 {
+        fs::write(nested_dir.join(format!("entry-{i:03}.txt")), "sample").unwrap();
+    }
 
     let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("gpscan");
-    cmd.arg(".").arg("-o").arg("result").arg("--no-gzip");
+    cmd.args([".", "-o", "result", "--no-gzip", "--force"]);
     cmd.current_dir(dir_path);
     cmd.assert().success();
 
     let content =
         fs::read_to_string(&expected_output_file_path).expect("Failed to read output file");
+    assert!(
+        content.len() > 8 * 1024,
+        "Scan should exceed one output buffer"
+    );
     assert_file_in_xml(&content, "file1.txt", true);
+    assert_file_in_xml(&content, "result-backup.gpscan", true);
+    assert_folder_in_xml(&content, "nested", true);
+    assert_eq!(content.matches("<File name=\"entry-").count(), 160);
     assert_file_in_xml(&content, "result.gpscan", false);
     assert!(
         !content.contains(".gpscan.tmp."),

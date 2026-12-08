@@ -9,10 +9,10 @@ use sysinfo::Disks;
 // Standard library imports
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufWriter, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
-use crate::compression::create_finishable_writer_with_level;
+use crate::compression::{create_finishable_writer_with_level, CompressionType};
 use crate::options::{output_looks_like_directory, Options};
 use crate::platform::{commit_output_file, path_device_id};
 use crate::scan::{traverse_directory_to_xml_with_config, TraversalConfig};
@@ -219,8 +219,13 @@ fn prepare_file_output(filename: &str, option: &Options) -> io::Result<PreparedO
         paths_to_skip.push(path);
     }
 
+    let handle: Box<dyn Write> = match option.compression_type {
+        CompressionType::None => Box::new(BufWriter::new(file)),
+        CompressionType::Gzip => Box::new(file),
+    };
+
     Ok(PreparedOutput {
-        handle: Box::new(file),
+        handle,
         destination: OutputDestination::AtomicFile(AtomicFileOutput {
             target_path: target_path.to_path_buf(),
             temp_path,
