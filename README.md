@@ -53,6 +53,7 @@ Notes:
 
 - File output (-o) defaults to gzip and adds the .gpscan suffix automatically.
 - Prefer `-o` when writing output inside the scanned directory. Shell redirection creates files before gpscan starts, so redirected stdout/stderr files may be included in the scan.
+- In Windows PowerShell 5.1, use `-o` for gzip output instead of redirecting it with `>`, which rewrites the compressed bytes as text.
 - When the target file already exists: in TTY, a prompt asks to overwrite; in non-interactive mode, use `--force`.
 
 ### Options
@@ -78,7 +79,7 @@ Notes:
 
 ## Platform Notes
 
-- Windows: Physical file size calculation uses estimated 4KB cluster size
+- Windows: Physical sizes are estimates based on 4 KiB clusters. Sparse and compressed files can use much less space than reported. Use `-A` for logical sizes.
 - Linux/macOS: Uses actual filesystem block information for accurate physical sizes
 
 ## Development

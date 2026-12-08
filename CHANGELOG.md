@@ -4,6 +4,12 @@ Notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+Fixed:
+- Keep Windows scans running when a file's contents are locked, and warn if its hard-link identity is unavailable
+- Handle long Windows output paths and filenames, and preserve files created after an unforced scan starts
+- Preserve uppercase Windows output extensions and reject directory-like output paths ending in a dot component
+- Use volume-relative Windows scan root labels when the volume is known
+
 ## [0.1.7] - 2026-07-02
 
 Changed:

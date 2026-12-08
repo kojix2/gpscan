@@ -1,23 +1,37 @@
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fs;
 use std::path::Path;
 use sysinfo::Disks;
 
-/// Retrieves volume information for the given path.
-pub fn get_volume_info(root_path: &Path, disks: &Disks) -> (String, u64, u64) {
-    // Convert root_path to absolute path
-    #[cfg(windows)]
-    let mut abs_root_path = fs::canonicalize(root_path).unwrap_or_else(|_| root_path.to_path_buf());
-
-    #[cfg(not(windows))]
-    let abs_root_path = fs::canonicalize(root_path).unwrap_or_else(|_| root_path.to_path_buf());
-
-    // Remove the "\\?\" prefix on Windows
+// Keep the extended form for filesystem operations. Only normalize paths when
+// matching mount points or composing labels in the XML.
+pub(crate) fn path_for_display(path: &Path) -> Cow<'_, Path> {
     #[cfg(windows)]
     {
-        abs_root_path =
-            std::path::PathBuf::from(abs_root_path.to_string_lossy().replacen(r"\\?\", "", 1));
+        use std::path::{Component, PathBuf, Prefix};
+
+        if let Some(Component::Prefix(prefix)) = path.components().next() {
+            match prefix.kind() {
+                Prefix::VerbatimDisk(_) => {
+                    let text = path.to_string_lossy();
+                    return Cow::Owned(PathBuf::from(&text[4..]));
+                }
+                Prefix::VerbatimUNC(..) => {
+                    let text = path.to_string_lossy();
+                    return Cow::Owned(PathBuf::from(format!(r"\\{}", &text[8..])));
+                }
+                _ => {}
+            }
+        }
     }
+    Cow::Borrowed(path)
+}
+
+/// Retrieves volume information for the given path.
+pub fn get_volume_info(root_path: &Path, disks: &Disks) -> (String, u64, u64) {
+    let abs_root_path = fs::canonicalize(root_path).unwrap_or_else(|_| root_path.to_path_buf());
+    let abs_root_path = path_for_display(&abs_root_path);
 
     // Collect and sort disks by the depth of their mount points (in descending order)
     let mut disks: Vec<_> = disks.iter().collect();
@@ -25,9 +39,9 @@ pub fn get_volume_info(root_path: &Path, disks: &Disks) -> (String, u64, u64) {
 
     // Find the first matching disk
     for disk in disks {
-        let mount_point = disk.mount_point();
+        let mount_point = path_for_display(disk.mount_point());
 
-        if abs_root_path.starts_with(mount_point) {
+        if abs_root_path.starts_with(mount_point.as_ref()) {
             let volume_path = mount_point.to_string_lossy().to_string();
             let volume_size = disk.total_space();
             let free_space = disk.available_space();

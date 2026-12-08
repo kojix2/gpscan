@@ -562,7 +562,7 @@ fn test_gpscan_skips_output_file_inside_scanned_directory() {
     assert_file_in_xml(&content, "file1.txt", true);
     assert_file_in_xml(&content, "result.gpscan", false);
     assert!(
-        !content.contains(".result.gpscan.tmp."),
+        !content.contains(".gpscan.tmp."),
         "XML should not include the temporary output file"
     );
     assert_xml_structure(&content);
@@ -615,15 +615,89 @@ fn test_gpscan_invalid_output_path() {
         .arg("-o")
         .arg(invalid_output_path.to_str().unwrap());
 
-    // Adjust expectation to match the os error message structure
-    #[cfg(target_os = "windows")]
-    let expected_error = "The system cannot find the path specified";
-    #[cfg(not(target_os = "windows"))]
-    let expected_error = "No such file or directory";
-
     cmd.assert()
-        .failure()
-        .stderr(predicate::str::contains(expected_error));
+        .code(1)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("[gpscan] [ERROR]"));
+    assert!(!invalid_output_path.parent().unwrap().exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn test_gpscan_identifies_hard_links_without_reading_locked_file_contents() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
+
+    let dir = TempDir::new("gpscan_locked_file").unwrap();
+    let original = dir.path().join("a-locked.bin");
+    fs::write(&original, "file in use").unwrap();
+    fs::hard_link(&original, dir.path().join("b-linked.bin")).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_WRITE)
+        .open(&original)
+        .unwrap();
+
+    let xml = run_gpscan(dir.path(), &[]);
+    assert_xml_structure(&xml);
+    assert_file_in_xml(&xml, "a-locked.bin", true);
+    assert_file_in_xml(&xml, "b-linked.bin", false);
+    drop(lock);
+}
+
+#[cfg(windows)]
+#[test]
+fn test_gpscan_writes_long_absolute_and_relative_output_paths() {
+    let dir = create_simple_test_directory("gpscan_long_output", "test content", "");
+    let relative_parent = ["a".repeat(90), "b".repeat(90), "c".repeat(90)]
+        .iter()
+        .collect::<std::path::PathBuf>();
+    let absolute_parent = dir.path().join(&relative_parent);
+    fs::create_dir_all(&absolute_parent).unwrap();
+
+    for output in [
+        relative_parent.join("relative.gpscan"),
+        absolute_parent.join("absolute.gpscan"),
+        dir.path().join(format!("{}.gpscan", "a".repeat(243))),
+    ] {
+        let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("gpscan");
+        cmd.current_dir(dir.path())
+            .arg(".")
+            .arg("--no-gzip")
+            .arg("-o")
+            .arg(&output);
+        cmd.assert().success();
+        assert_xml_structure(&fs::read_to_string(dir.path().join(output)).unwrap());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn test_gpscan_preserves_uppercase_output_extension() {
+    let dir = create_simple_test_directory("gpscan_uppercase_output", "test content", "");
+    let output = dir.path().join("report.GPSCAN");
+    fs::write(&output, "original report").unwrap();
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("gpscan");
+    cmd.current_dir(dir.path())
+        .args([".", "-o", "report.GPSCAN"]);
+    cmd.assert().failure().stderr(predicate::str::contains(
+        "Refusing to overwrite existing file without --force",
+    ));
+    assert_eq!(fs::read_to_string(output).unwrap(), "original report");
+    assert!(!dir.path().join("report.GPSCAN.gpscan").exists());
+}
+
+#[test]
+fn test_gpscan_rejects_output_with_terminal_dot_component() {
+    let dir = create_simple_test_directory("gpscan_dot_output", "test content", "");
+    fs::create_dir(dir.path().join("out")).unwrap();
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("gpscan");
+    cmd.current_dir(dir.path()).args([".", "-o", "out/."]);
+    cmd.assert().failure().stderr(predicate::str::contains(
+        "Output path looks like a directory",
+    ));
+    assert!(!dir.path().join("out.gpscan").exists());
 }
 
 #[test]

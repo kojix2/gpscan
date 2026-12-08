@@ -28,11 +28,11 @@ pub fn path_identity(path: &Path, _metadata: &Metadata) -> io::Result<Option<Pat
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
 
     let file = OpenOptions::new()
-        .read(true)
+        .access_mode(FILE_READ_ATTRIBUTES)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
@@ -60,23 +60,41 @@ pub fn path_device_id(path: &Path, metadata: &Metadata) -> io::Result<Option<u64
         }))
 }
 
-#[cfg(not(target_os = "windows"))]
 pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    commit_output_file(from, to, true)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn commit_output_file(from: &Path, to: &Path, _allow_replace: bool) -> io::Result<()> {
+    // Keep the existing Unix behavior until there is a portable no-replace move.
     std::fs::rename(from, to)
 }
 
 #[cfg(target_os = "windows")]
-pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn commit_output_file(from: &Path, to: &Path, allow_replace: bool) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING};
 
-    fn wide_null(path: &Path) -> Vec<u16> {
-        path.as_os_str().encode_wide().chain(Some(0)).collect()
+    fn wide_null(path: &Path) -> io::Result<Vec<u16>> {
+        let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
+        if wide.contains(&0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Path contains a NUL character",
+            ));
+        }
+        wide.push(0);
+        Ok(wide)
     }
 
-    let from = wide_null(from);
-    let to = wide_null(to);
-    let ok = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING) };
+    let from = wide_null(from)?;
+    let to = wide_null(to)?;
+    let flags = if allow_replace {
+        MOVEFILE_REPLACE_EXISTING
+    } else {
+        0
+    };
+    let ok = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) };
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -142,14 +160,7 @@ impl MetadataExtOps for Metadata {
             // Calculate physical size by rounding up to cluster size
             // Default cluster size is 4KB for most modern Windows systems
             let cluster_size = 4096u64;
-            let file_size = self.len();
-
-            // Round up to the nearest cluster boundary
-            if file_size == 0 {
-                0
-            } else {
-                ((file_size + cluster_size - 1) / cluster_size) * cluster_size
-            }
+            self.len().div_ceil(cluster_size) * cluster_size
         }
     }
 }

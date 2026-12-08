@@ -298,15 +298,17 @@ fn process_file_entry_impl<W: Write>(
     // Physical size mode avoids counting the same disk blocks multiple times.
     // Apparent size mode represents the logical path tree, so every hard link path is emitted.
     if !options.apparent_size {
-        if let Some(file_key) = file_identity(path, metadata)? {
-            // Skip if the file is a hard link
-            if visited_inodes.contains(&file_key) {
+        match file_identity(path, metadata) {
+            Ok(Some(file_key)) if !visited_inodes.insert(file_key) => {
                 info!("Skipping hard link file: {}", path.display());
                 return Ok(false);
             }
-
-            // Add inode number to the set of visited inodes
-            visited_inodes.insert(file_key);
+            Ok(_) => {}
+            Err(e) => warn!(
+                "Could not identify file '{}' for hard-link deduplication: {}",
+                path.display(),
+                e
+            ),
         }
     }
 

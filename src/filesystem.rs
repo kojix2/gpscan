@@ -13,10 +13,10 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use crate::compression::create_finishable_writer_with_level;
-use crate::options::Options;
-use crate::platform::{path_device_id, replace_file};
+use crate::options::{output_looks_like_directory, Options};
+use crate::platform::{commit_output_file, path_device_id};
 use crate::scan::{traverse_directory_to_xml_with_config, TraversalConfig};
-use crate::volume::get_volume_info;
+use crate::volume::{get_volume_info, path_for_display};
 use crate::xml_output::{
     output_xml_header, sanitize_for_xml, TAG_GRANDPERSPECTIVE_SCAN_DUMP, TAG_SCAN_INFO,
 };
@@ -164,12 +164,13 @@ impl OutputDestination {
 struct AtomicFileOutput {
     target_path: PathBuf,
     temp_path: PathBuf,
+    allow_replace: bool,
     committed: bool,
 }
 
 impl AtomicFileOutput {
     fn commit(&mut self) -> io::Result<()> {
-        replace_file(&self.temp_path, &self.target_path)?;
+        commit_output_file(&self.temp_path, &self.target_path, self.allow_replace)?;
         self.committed = true;
         Ok(())
     }
@@ -196,7 +197,17 @@ fn prepare_output(option: &Options) -> io::Result<PreparedOutput> {
 
 fn prepare_file_output(filename: &str, option: &Options) -> io::Result<PreparedOutput> {
     let target_path = Path::new(filename);
-    validate_output_target(target_path, filename, option.force_overwrite)?;
+    let allow_replace = validate_output_target(target_path, filename, option.force_overwrite)?;
+
+    // Windows canonicalization gives the Win32 move an absolute, extended-length path,
+    // including for a destination that does not yet exist.
+    #[cfg(windows)]
+    let target_path =
+        fs::canonicalize(output_parent(target_path))?.join(target_path.file_name().ok_or_else(
+            || io::Error::new(io::ErrorKind::InvalidInput, "Output path has no file name"),
+        )?);
+    #[cfg(windows)]
+    let target_path = target_path.as_path();
 
     let mut paths_to_skip = Vec::new();
     if let Ok(path) = fs::canonicalize(target_path) {
@@ -213,14 +224,16 @@ fn prepare_file_output(filename: &str, option: &Options) -> io::Result<PreparedO
         destination: OutputDestination::AtomicFile(AtomicFileOutput {
             target_path: target_path.to_path_buf(),
             temp_path,
+            allow_replace,
             committed: false,
         }),
         paths_to_skip,
     })
 }
 
-fn validate_output_target(path: &Path, filename: &str, force_overwrite: bool) -> io::Result<()> {
-    if path.as_os_str().is_empty() || path.to_string_lossy().ends_with(std::path::MAIN_SEPARATOR) {
+// The return value records whether replacing a file at commit time was authorized.
+fn validate_output_target(path: &Path, filename: &str, force_overwrite: bool) -> io::Result<bool> {
+    if output_looks_like_directory(filename) || path.file_name().is_none() {
         let msg = format!("Output path looks like a directory: {}", filename);
         error!("{}", msg);
         return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
@@ -248,12 +261,11 @@ fn validate_output_target(path: &Path, filename: &str, force_overwrite: bool) ->
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, msg));
             }
             confirm_overwrite_if_needed(filename, force_overwrite)?;
+            Ok(true)
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(force_overwrite),
+        Err(e) => Err(e),
     }
-
-    Ok(())
 }
 
 fn confirm_overwrite_if_needed(filename: &str, force_overwrite: bool) -> io::Result<()> {
@@ -286,19 +298,19 @@ fn confirm_overwrite_if_needed(filename: &str, force_overwrite: bool) -> io::Res
     }
 }
 
-fn create_temp_output_file(target_path: &Path) -> io::Result<(File, PathBuf)> {
-    let parent = target_path
+fn output_parent(target_path: &Path) -> &Path {
+    target_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let file_name = target_path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Output path has no file name"))?
-        .to_string_lossy();
+        .unwrap_or_else(|| Path::new("."))
+}
+
+fn create_temp_output_file(target_path: &Path) -> io::Result<(File, PathBuf)> {
+    let parent = output_parent(target_path);
     let pid = std::process::id();
 
     for attempt in 0..100 {
-        let temp_path = parent.join(format!(".{}.tmp.{}.{}", file_name, pid, attempt));
+        let temp_path = parent.join(format!(".gpscan.tmp.{pid}.{attempt}"));
         match OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -320,7 +332,9 @@ fn create_temp_output_file(target_path: &Path) -> io::Result<(File, PathBuf)> {
 }
 
 fn root_label_for(root_path_abs: &Path, volume_root: &Path) -> String {
-    if let Ok(rel) = root_path_abs.strip_prefix(volume_root) {
+    let root_path_abs = path_for_display(root_path_abs);
+    let volume_root = path_for_display(volume_root);
+    if let Ok(rel) = root_path_abs.strip_prefix(volume_root.as_ref()) {
         let label = rel
             .to_string_lossy()
             .trim_start_matches(std::path::MAIN_SEPARATOR)
@@ -330,7 +344,7 @@ fn root_label_for(root_path_abs: &Path, volume_root: &Path) -> String {
             return label;
         }
 
-        return path_display_name(root_path_abs);
+        return path_display_name(&root_path_abs);
     }
 
     root_path_abs.display().to_string()
@@ -362,7 +376,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_root_label_uses_relative_path_under_volume_root() {
-        let root_path = Path::new(r"C:\Users\example\project");
+        let root_path = Path::new(r"\\?\C:\Users\example\project");
         let volume_root = Path::new(r"C:\");
 
         assert_eq!(
@@ -401,7 +415,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_root_label_uses_root_path_for_filesystem_root() {
-        let root_path = Path::new(r"C:\");
+        let root_path = Path::new(r"\\?\C:\");
         let volume_root = Path::new(r"C:\");
 
         assert_eq!(root_label_for(root_path, volume_root), r"C:\");
@@ -419,9 +433,42 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_root_label_falls_back_to_absolute_path_outside_volume_root() {
-        let root_path = Path::new(r"D:\other\path");
+        let root_path = Path::new(r"\\?\D:\other\path");
         let volume_root = Path::new(r"C:\Data");
 
         assert_eq!(root_label_for(root_path, volume_root), r"D:\other\path");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_root_label_uses_relative_path_under_unc_share() {
+        let root_path = Path::new(r"\\?\UNC\server\share\project");
+        let volume_root = Path::new(r"\\server\share\");
+        assert_eq!(root_label_for(root_path, volume_root), "project");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_commit_preserves_output_created_after_validation() {
+        let dir = tempdir::TempDir::new("gpscan_no_replace").unwrap();
+        let target_path = dir.path().join("result.gpscan");
+        let option = Options::default();
+        let PreparedOutput {
+            handle,
+            mut destination,
+            ..
+        } = prepare_file_output(target_path.to_str().unwrap(), &option).unwrap();
+        drop(handle);
+
+        fs::write(&target_path, "created while scanning").unwrap();
+        let err = destination.commit().unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        drop(destination);
+
+        assert_eq!(
+            fs::read_to_string(target_path).unwrap(),
+            "created while scanning"
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

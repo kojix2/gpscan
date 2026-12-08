@@ -1,6 +1,13 @@
 use crate::compression::CompressionType;
 use clap::ArgMatches;
 
+pub(crate) fn output_looks_like_directory(filename: &str) -> bool {
+    matches!(
+        filename.rsplit(std::path::is_separator).next(),
+        Some("" | "." | "..")
+    )
+}
+
 pub struct Options {
     pub apparent_size: bool,
     pub cross_mount_points: bool,
@@ -63,9 +70,8 @@ impl Options {
     /// - Trims trailing dots in file name (e.g., "foo." -> "foo.gpscan")
     fn process_output_filename(filename: &str) -> String {
         use std::path::{Path, PathBuf};
-        // If the raw string ends with a path separator, treat it as directory-like and return unchanged
-        // Handle both separators for cross-platform robustness
-        if filename.ends_with('/') || filename.ends_with('\\') {
+        // Inspect the raw final component before Path normalizes away a trailing `.`.
+        if output_looks_like_directory(filename) || filename.ends_with('\\') {
             return filename.to_string();
         }
 
@@ -79,12 +85,9 @@ impl Options {
         let fname = os_fname.to_string_lossy();
 
         // If already ends with .gpscan, return as-is
-        if fname.ends_with(".gpscan") {
-            return filename.to_string();
-        }
-
-        // If the filename is "." or "..", do not transform (likely a directory)
-        if fname == "." || fname == ".." {
+        if fname.ends_with(".gpscan")
+            || (cfg!(windows) && fname.to_ascii_lowercase().ends_with(".gpscan"))
+        {
             return filename.to_string();
         }
 
