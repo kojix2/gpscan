@@ -455,7 +455,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_commit_preserves_output_created_after_validation() {
-        let dir = tempdir::TempDir::new("gpscan_no_replace").unwrap();
+        let dir = tempfile::TempDir::with_prefix("gpscan_no_replace").unwrap();
         let target_path = dir.path().join("result.gpscan");
         let option = Options::default();
         let PreparedOutput {

@@ -20,6 +20,6 @@ sysinfo = "0.40"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
-tempdir = "0.3"
+tempfile = "3.8"
 assert_cmd = "2.0"
 predicates = "3.1"

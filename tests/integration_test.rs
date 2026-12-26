@@ -6,7 +6,7 @@ use quick_xml::Reader;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
-use tempdir::TempDir;
+use tempfile::TempDir;
 
 #[cfg(not(target_os = "windows"))]
 fn create_file_symlink(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::Result<()> {
@@ -30,7 +30,7 @@ fn create_dir_symlink(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::
 
 /// Helper function to create a test directory structure
 fn create_test_directory(name: &str) -> TempDir {
-    let temp_dir = TempDir::new(name).expect("Failed to create temp dir");
+    let temp_dir = TempDir::with_prefix(name).expect("Failed to create temp dir");
     let dir_path = temp_dir.path();
 
     // Create a non-empty file with sample content
@@ -72,7 +72,7 @@ fn create_test_directory(name: &str) -> TempDir {
 
 /// Helper function to create a simple test directory for compression tests
 fn create_simple_test_directory(name: &str, content1: &str, content2: &str) -> TempDir {
-    let temp_dir = TempDir::new(name).expect("Failed to create temp dir");
+    let temp_dir = TempDir::with_prefix(name).expect("Failed to create temp dir");
     let dir_path = temp_dir.path();
 
     // Create a sample file
@@ -403,7 +403,7 @@ fn test_gpscan_output() {
 
 #[test]
 fn test_physical_and_apparent_sizes_and_hard_link_accounting() {
-    let temp_dir = TempDir::new("gpscan_size_modes").expect("Failed to create temp dir");
+    let temp_dir = TempDir::with_prefix("gpscan_size_modes").expect("Failed to create temp dir");
     let original = temp_dir.path().join("a-original.bin");
     let hard_link = temp_dir.path().join("b-hard-link.bin");
     fs::write(&original, b"small").expect("Failed to write test file");
@@ -457,7 +457,7 @@ fn test_gpscan_skips_effectively_empty_folders() {
 
 #[test]
 fn test_gpscan_preserves_empty_root_folder() {
-    let temp_dir = TempDir::new("gpscan_empty_root").expect("Failed to create temp dir");
+    let temp_dir = TempDir::with_prefix("gpscan_empty_root").expect("Failed to create temp dir");
     let xml_output = run_gpscan(temp_dir.path(), &[]);
 
     assert_xml_structure(&xml_output);
@@ -470,7 +470,8 @@ fn test_gpscan_preserves_empty_root_folder() {
 
 #[test]
 fn test_gpscan_preserves_root_folder_with_only_zero_byte_files() {
-    let temp_dir = TempDir::new("gpscan_zero_only_root").expect("Failed to create temp dir");
+    let temp_dir =
+        TempDir::with_prefix("gpscan_zero_only_root").expect("Failed to create temp dir");
     File::create(temp_dir.path().join("zero-byte.txt")).expect("Failed to create empty file");
 
     let xml_output = run_gpscan(temp_dir.path(), &[]);
@@ -487,7 +488,7 @@ fn test_gpscan_preserves_root_folder_with_only_zero_byte_files() {
 #[cfg(not(target_os = "windows"))]
 #[test]
 fn test_gpscan_escapes_file_names_once() {
-    let temp_dir = TempDir::new("gpscan_xml_escaping").expect("Failed to create temp dir");
+    let temp_dir = TempDir::with_prefix("gpscan_xml_escaping").expect("Failed to create temp dir");
     let dir_path = temp_dir.path();
 
     let filenames = [
@@ -646,7 +647,7 @@ fn test_gpscan_identifies_hard_links_without_reading_locked_file_contents() {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
 
-    let dir = TempDir::new("gpscan_locked_file").unwrap();
+    let dir = TempDir::with_prefix("gpscan_locked_file").unwrap();
     let original = dir.path().join("a-locked.bin");
     fs::write(&original, "file in use").unwrap();
     fs::hard_link(&original, dir.path().join("b-linked.bin")).unwrap();

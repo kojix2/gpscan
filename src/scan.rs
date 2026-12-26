@@ -437,11 +437,12 @@ mod tests {
     use super::*;
     use crate::options::Options;
     use std::fs::File;
-    use tempdir::TempDir;
+    use tempfile::TempDir;
 
     #[test]
     fn test_traversal_skips_already_visited_directory_identity() {
-        let temp_dir = TempDir::new("gpscan_visited_dir").expect("Failed to create temp dir");
+        let temp_dir =
+            TempDir::with_prefix("gpscan_visited_dir").expect("Failed to create temp dir");
         let root_path = temp_dir.path();
         let mut file = File::create(root_path.join("file.txt")).expect("Failed to create file");
         writeln!(file, "content").expect("Failed to write file");
