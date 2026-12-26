@@ -8,10 +8,10 @@ license = "MIT"
 repository = "https://github.com/kojix2/gpscan"
 
 [dependencies]
-chrono = "0.4"
 clap = { version = "4.5", features = ["derive", "cargo"] }
 env_logger = "0.11"
 flate2 = "1.1"
+jiff = { version = "1", default-features = false, features = ["std"] }
 log = "0.4"
 quick-xml = "0.42"
 sysinfo = "0.40"

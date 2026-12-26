@@ -1,5 +1,5 @@
 // External crates
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quick_xml::events::{BytesDecl, BytesStart, Event};
 use quick_xml::writer::Writer;
 
@@ -63,12 +63,10 @@ pub fn output_xml_header<W: Write>(writer: &mut Writer<W>) -> io::Result<()> {
 }
 
 pub fn format_system_time(sys_time: Result<SystemTime, io::Error>) -> String {
-    match sys_time {
-        Ok(t) => {
-            let datetime: DateTime<Utc> = t.into();
-            datetime.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-        }
-        Err(_) => DEFAULT_DATETIME.to_string(),
+    // GrandPerspective timestamps use UTC with whole-second precision.
+    match sys_time.ok().and_then(|t| Timestamp::try_from(t).ok()) {
+        Some(timestamp) => format!("{timestamp:.0}"),
+        None => DEFAULT_DATETIME.to_string(),
     }
 }
 
@@ -91,6 +89,19 @@ mod tests {
         let system_time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1609459200); // 2021-01-01 00:00:00 UTC
         let result = format_system_time(Ok(system_time));
         assert_eq!(result, "2021-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn test_format_system_time_truncates_fractional_seconds() {
+        let fraction = std::time::Duration::from_millis(999);
+        assert_eq!(
+            format_system_time(Ok(SystemTime::UNIX_EPOCH + fraction)),
+            "1970-01-01T00:00:00Z"
+        );
+        assert_eq!(
+            format_system_time(Ok(SystemTime::UNIX_EPOCH - fraction)),
+            "1969-12-31T23:59:59Z"
+        );
     }
 
     #[test]

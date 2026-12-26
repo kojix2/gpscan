@@ -1,5 +1,4 @@
 // External crates
-use chrono::Utc;
 use clap::ArgMatches;
 use log::error;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
@@ -11,6 +10,7 @@ use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::compression::{create_finishable_writer_with_level, CompressionType};
 use crate::options::{output_looks_like_directory, Options};
@@ -18,7 +18,8 @@ use crate::platform::{commit_output_file, path_device_id};
 use crate::scan::{traverse_directory_to_xml_with_config, TraversalConfig};
 use crate::volume::{get_volume_info, path_for_display};
 use crate::xml_output::{
-    output_xml_header, sanitize_for_xml, TAG_GRANDPERSPECTIVE_SCAN_DUMP, TAG_SCAN_INFO,
+    format_system_time, output_xml_header, sanitize_for_xml, TAG_GRANDPERSPECTIVE_SCAN_DUMP,
+    TAG_SCAN_INFO,
 };
 
 /// Runs the main logic of the program.
@@ -79,13 +80,13 @@ pub fn run(matches: ArgMatches) -> io::Result<()> {
     output_xml_header(&mut writer)?;
 
     // Output the scan information
-    let scan_time = Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let scan_time = format_system_time(Ok(SystemTime::now()));
     let mut scan_info = BytesStart::new(TAG_SCAN_INFO);
     let sanitized_volume_path = sanitize_for_xml(&volume_path);
     scan_info.push_attribute(("volumePath", sanitized_volume_path.as_str()));
     scan_info.push_attribute(("volumeSize", volume_size.to_string().as_str()));
     scan_info.push_attribute(("freeSpace", free_space.to_string().as_str()));
-    scan_info.push_attribute(("scanTime", scan_time.to_string().as_str()));
+    scan_info.push_attribute(("scanTime", scan_time.as_str()));
     let measure = if option.apparent_size {
         "logical"
     } else {

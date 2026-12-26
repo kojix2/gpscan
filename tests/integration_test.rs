@@ -163,8 +163,7 @@ fn assert_valid_gpscan_xml(xml_content: &str) {
                         attribute_value(&event, "freeSpace")
                             .parse::<u64>()
                             .expect("freeSpace must be an unsigned integer");
-                        chrono::DateTime::parse_from_rfc3339(&attribute_value(&event, "scanTime"))
-                            .expect("scanTime must be an RFC 3339 timestamp");
+                        assert_timestamp_attribute(&event, "scanTime");
                         assert!(matches!(
                             attribute_value(&event, "fileSizeMeasure").as_str(),
                             "physical" | "logical"
@@ -237,10 +236,21 @@ fn attribute_value(event: &BytesStart<'_>, name: &str) -> String {
         .unwrap_or_else(|| panic!("Missing XML attribute: {name}"))
 }
 
+fn assert_timestamp_attribute(event: &BytesStart<'_>, name: &str) {
+    let value = attribute_value(event, name);
+    let timestamp = value
+        .parse::<jiff::Timestamp>()
+        .unwrap_or_else(|_| panic!("Invalid {name} timestamp: {value}"));
+    assert_eq!(
+        value,
+        format!("{timestamp:.0}"),
+        "{name} must use UTC and whole seconds"
+    );
+}
+
 fn assert_timestamp_attributes(event: &BytesStart<'_>) {
     for name in ["created", "modified", "accessed"] {
-        chrono::DateTime::parse_from_rfc3339(&attribute_value(event, name))
-            .unwrap_or_else(|_| panic!("{name} must be an RFC 3339 timestamp"));
+        assert_timestamp_attribute(event, name);
     }
 }
 
