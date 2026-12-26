@@ -4,6 +4,18 @@ Notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.1.9] - 2026-12-26
+
+### Changed
+
+- Update to `quick-xml` 0.43 and adapt the XML writer to its new indentation API.
+- Replace `chrono` with `jiff` while keeping scan and file timestamps in UTC with whole-second precision.
+- Use the existing fallback date for file timestamps outside the range supported by `jiff`.
+
+### Security
+
+- Replace `tempdir` with `tempfile` in tests to remove the vulnerable `remove_dir_all` dependency (RUSTSEC-2023-0018).
+
 ## [0.1.8] - 2026-12-08
 
 Fixed:
@@ -99,5 +111,6 @@ Fixed/Improved:
 Notes:
 - `--compression-level` applies when gzip is enabled. If `--no-gzip` is specified, the level is ignored.
 
+[0.1.9]: https://github.com/kojix2/gpscan/releases/tag/v0.1.9
 [0.1.8]: https://github.com/kojix2/gpscan/releases/tag/v0.1.8
 [0.1.0]: https://github.com/kojix2/gpscan/releases/tag/v0.1.0
