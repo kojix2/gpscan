@@ -74,7 +74,7 @@ pub fn run(matches: ArgMatches) -> io::Result<()> {
         option.compression_level,
     );
 
-    let mut writer = Writer::new_with_indent(handle, b' ', 0);
+    let mut writer = Writer::new_with_indent(handle, ' ', 0);
 
     // Output the XML header and start tag
     output_xml_header(&mut writer)?;
